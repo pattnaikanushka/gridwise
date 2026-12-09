@@ -1,0 +1,46 @@
+
+# Python generated files
+*.py[cod]
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Model checkpoints
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Generated data
+*.parquet
+*.joblib
+*.pkl
+
+# Logs
+*.log
+
+# Python generated files
+*.py[cod]
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Model checkpoints
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Generated data
+*.parquet
+*.joblib
+*.pkl
+
+# Logs
+*.log
+/gridwise/.git/
+/gridwise/
