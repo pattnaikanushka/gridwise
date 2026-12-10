@@ -27,3 +27,7 @@ def make_origins(ts, test_days=90, context=168, horizon=24):
         if hours[i] == 0 and ts[i] >= start:
             out.append(i)
     return out
+def window_is_strict(observed, i, context=168, horizon=24):
+    # True only if all `context` hours before i and all `horizon` hours from i
+    # are real observed readings (not missing, not filled).
+    return bool(observed[i - context:i + horizon].all())
