@@ -95,8 +95,70 @@ def ttm_residual_scores(s, ttm, context=168, horizon=24):
     return score
 
 
+TSPULSE_CONTEXT = 512  # the Energy-TSPulse 512-comm recipe scores non-overlapping 512-hour windows.
+TSPULSE_FFT_WEIGHT = 0.5  # from the EnergyFM zero-shot anomaly notebook.
+
+_tspulse = None  # loaded model, shared by every building.
+
+
+def _get_tspulse():
+    """Load Energy-TSPulse once, then reuse it for every building."""
+    global _tspulse
+    if _tspulse is None:
+        import torch
+        from tsfm_public.models.tspulse.modeling_tspulse import TSPulseForReconstruction
+        device = 'cuda' if torch.cuda.is_available() else 'cpu'
+        model = TSPulseForReconstruction.from_pretrained(
+            'EnergyFM/energy-tspulse', revision='512-comm', num_input_channels=1
+        ).to(device)
+        model.eval()
+        _tspulse = (model, torch, device)
+    return _tspulse
+
+
+def _tspulse_window_scores(xn, fft_weight=TSPULSE_FFT_WEIGHT):
+    """Score every 512-hour window of the normalized series: max squared
+    reconstruction error in time, plus fft_weight times max squared error
+    against the window's FFT picture. This is the scoring recipe of the
+    EnergyFM zero-shot anomaly notebook."""
+    model, torch, device = _get_tspulse()
+    from tsfm_public.models.tspulse.modeling_tspulse import get_fft
+    w = np.ascontiguousarray(xn.reshape(-1, TSPULSE_CONTEXT, 1), dtype=np.float32)
+    t = torch.from_numpy(w).to(device)
+    mask = torch.ones_like(t, dtype=torch.bool)
+    with torch.no_grad():
+        out = model(past_values=t, past_observed_mask=mask)
+    rec = out.reconstruction_outputs
+    se_time = ((rec - t) ** 2).amax(dim=(1, 2))
+    fft_true, *_ = get_fft(t)
+    se_freq = ((rec - fft_true) ** 2).amax(dim=(1, 2))
+    return (se_time + fft_weight * se_freq).cpu().numpy()
+
+
 def tspulse_scores(s):
-    """TODO in Step 8b: copy the scoring recipe from the EnergyFM zero-shot anomaly notebook.
-    Must return an array with one score per hour (same length as s['values']),
-    NaN where there is no score. Until then it returns None and the method is skipped."""
-    return None
+    """Zero-shot anomaly scores with Energy-TSPulse, copying the EnergyFM
+    zero-shot anomaly notebook recipe: fill missing hours with the median,
+    z-normalize the series, cut it into non-overlapping 512-hour windows,
+    reconstruct each window, score it by time error + 0.5 * frequency error.
+    Every hour inherits the score of its window. Returns an array with one
+    score per hour (same length as s['values']), NaN where there is no score
+    (warmup, long gaps, or a series too short to score)."""
+    v = np.asarray(s['values'], dtype=float)
+    n = len(v)
+    if n < TSPULSE_CONTEXT:
+        return None
+    # The notebook fills missing hours with the median before scoring.
+    med = np.nanmedian(v)
+    x = np.where(np.isfinite(v), v, med if np.isfinite(med) else 0.0)
+    mu, sd = x.mean(), x.std()
+    if sd < 1e-8:
+        return None
+    xn = (x - mu) / sd
+    pad = (-n) % TSPULSE_CONTEXT
+    if pad:
+        xn = np.concatenate([xn, np.zeros(pad, dtype=np.float32)])
+    win = _tspulse_window_scores(xn)
+    score = np.repeat(win, TSPULSE_CONTEXT).astype(float)[:n]
+    score[:WARMUP] = np.nan
+    score[~np.isfinite(v)] = np.nan
+    return score
