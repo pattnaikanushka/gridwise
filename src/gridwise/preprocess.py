@@ -38,15 +38,22 @@ def to_hourly_grid(df, max_gap_fill=3):
 
 
 def build_series(df):
-    """Turn the table into a dict: building id -> arrays we can slice fast."""
+    """Turn the table into a dict: building id -> arrays we can slice fast.
+    'observed' is True only where the source file had a real reading.
+    'imputed' marks hours filled by the short-gap rule.
+    Filled and missing hours are never real observations."""
     series = {}
     for bid, g in df.groupby('building_id'):
         g = g.sort_values('timestamp')
         ts = pd.DatetimeIndex(g['timestamp'])
+        imputed = g['imputed'].to_numpy(dtype=bool)
+        kwh = g['kwh'].to_numpy(dtype=float)
         series[bid] = {
             'ts': ts,
-            'values': g['kwh'].to_numpy(dtype=float),
+            'values': kwh,
             'label': g['label'].to_numpy(dtype=int),
+            'imputed': imputed,
+            'observed': np.isfinite(kwh) & ~imputed,
             'hour': ts.hour.to_numpy(),
             'dow': ts.dayofweek.to_numpy(),
         }
