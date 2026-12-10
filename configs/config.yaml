@@ -1,0 +1,24 @@
+
+paths:
+  raw: data/raw
+  processed: data/processed
+  results: results
+
+seed: 42
+
+context: 168
+horizon: 24
+
+test_days: 90
+train_building_fraction: 0.7
+
+max_gap_fill: 3
+
+raw_files:
+  - data/raw/lead1.0-small.csv
+
+columns:
+  building_id: building_id
+  timestamp: timestamp
+  kwh: meter_reading
+  label: anomaly
