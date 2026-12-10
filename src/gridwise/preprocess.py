@@ -2,16 +2,21 @@ import numpy as np
 import pandas as pd
 
 
+
 def fill_short_gaps(s, max_gap):
     """Fill missing values only when the missing stretch is max_gap hours or shorter."""
     isna = s.isna()
     run_id = (isna != isna.shift()).cumsum()
     run_len = isna.groupby(run_id).transform('sum')
-    short = isna & (run_len <= max_gap)
+
     interp = s.interpolate(method='linear', limit_area='inside')
+    short = isna & (run_len <= max_gap) & interp.notna()
+
     out = s.copy()
     out[short] = interp[short]
+
     return out, short
+
 
 
 def to_hourly_grid(df, max_gap_fill=3):
