@@ -95,16 +95,13 @@ def ttm_residual_scores(s, ttm, context=168, horizon=24):
     return score
 
 
-TSPULSE_CONTEXT = 512  # the Energy-TSPulse 512-comm recipe scores non-overlapping 512-hour windows.
-TSPULSE_FFT_WEIGHT = 0.5  # from the EnergyFM zero-shot anomaly notebook.
-
-_tspulse = None  # loaded model, shared by every building.
+TSPULSE_CONTEXT = 512
+TSPULSE_FFT_WEIGHT = 0.5
+_TSPULSE = {}
 
 
 def _get_tspulse():
-    """Load Energy-TSPulse once, then reuse it for every building."""
-    global _tspulse
-    if _tspulse is None:
+    if 'model' not in _TSPULSE:
         import torch
         from tsfm_public.models.tspulse.modeling_tspulse import TSPulseForReconstruction
         device = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -112,166 +109,50 @@ def _get_tspulse():
             'EnergyFM/energy-tspulse', revision='512-comm', num_input_channels=1
         ).to(device)
         model.eval()
-        _tspulse = (model, torch, device)
-    return _tspulse
+        _TSPULSE.update({'model': model, 'torch': torch, 'device': device})
+    return _TSPULSE['model'], _TSPULSE['torch'], _TSPULSE['device']
 
 
 def _tspulse_window_scores(xn, fft_weight=TSPULSE_FFT_WEIGHT):
-    """Score every 512-hour window of the normalized series: max squared
-    reconstruction error in time, plus fft_weight times max squared error
-    against the window's FFT picture. This is the scoring recipe of the
-    EnergyFM zero-shot anomaly notebook."""
-    model, torch, device = _get_tspulse()
+    # Same recipe as the EnergyFM zero-shot notebook: one score per 512-hour window.
     from tsfm_public.models.tspulse.modeling_tspulse import get_fft
-    w = np.ascontiguousarray(xn.reshape(-1, TSPULSE_CONTEXT, 1), dtype=np.float32)
-    t = torch.from_numpy(w).to(device)
-    mask = torch.ones_like(t, dtype=torch.bool)
-    with torch.no_grad():
-        out = model(past_values=t, past_observed_mask=mask)
-    rec = out.reconstruction_outputs
-    se_time = ((rec - t) ** 2).amax(dim=(1, 2))
-    fft_true, *_ = get_fft(t)
-    se_freq = ((rec - fft_true) ** 2).amax(dim=(1, 2))
-    return (se_time + fft_weight * se_freq).cpu().numpy()
+    model, torch, device = _get_tspulse()
+    scores = []
+    for i in range(0, len(xn), TSPULSE_CONTEXT):
+        window = xn[i:i + TSPULSE_CONTEXT]
+        t = torch.tensor(window, device=device).view(1, TSPULSE_CONTEXT, 1)
+        mask = torch.ones_like(t, dtype=torch.bool)
+        with torch.no_grad():
+            out = model(past_values=t, past_observed_mask=mask)
+        rec = out.reconstruction_outputs.view(-1).cpu().numpy()
+        se_time = ((rec - window) ** 2).max()
+        fft_true, *_ = get_fft(t)
+        fft_rec = out.reconstruction_outputs
+        se_freq = ((fft_rec - fft_true) ** 2).max().item()
+        scores.append(se_time + fft_weight * se_freq)
+    return np.array(scores, dtype=np.float32)
 
 
 def tspulse_scores(s):
-    """Zero-shot anomaly scores with Energy-TSPulse, copying the EnergyFM
-    zero-shot anomaly notebook recipe: fill missing hours with the median,
-    z-normalize the series, cut it into non-overlapping 512-hour windows,
-    reconstruct each window, score it by time error + 0.5 * frequency error.
-    Every hour inherits the score of its window. Returns an array with one
-    score per hour (same length as s['values']), NaN where there is no score
-    (warmup, long gaps, or a series too short to score)."""
+    # Notebook recipe: fill missing readings with the building median, z-normalise,
+    # cut into non-overlapping 512-hour windows (zero-padded at the end), score each
+    # window; every hour inherits its window score. Hours that are not genuine
+    # readings (missing or filled by our short-gap rule) get NaN and are never graded.
     v = np.asarray(s['values'], dtype=float)
+    obs = np.asarray(s['observed'], dtype=bool)
     n = len(v)
-    if n < TSPULSE_CONTEXT:
+    if n < TSPULSE_CONTEXT or obs.sum() < 2:
         return None
-    # The notebook fills missing hours with the median before scoring.
-    med = np.nanmedian(v)
-    x = np.where(np.isfinite(v), v, med if np.isfinite(med) else 0.0)
-    mu, sd = x.mean(), x.std()
+    x = np.where(obs, v, np.median(v[obs]))
+    sd = x.std()
     if sd < 1e-8:
         return None
-    xn = (x - mu) / sd
+    xn = ((x - x.mean()) / sd).astype(np.float32)
     pad = (-n) % TSPULSE_CONTEXT
     if pad:
         xn = np.concatenate([xn, np.zeros(pad, dtype=np.float32)])
     win = _tspulse_window_scores(xn)
     score = np.repeat(win, TSPULSE_CONTEXT).astype(float)[:n]
     score[:WARMUP] = np.nan
-    score[~np.isfinite(v)] = np.nan
+    score[~obs] = np.nan
     return score
-
-_TSPULSE_MODEL = None
-_TSPULSE_DEVICE = None
-_TSPULSE_CONTEXT_LENGTH = 512
-
-
-def _load_tspulse_model():
-    global _TSPULSE_MODEL, _TSPULSE_DEVICE
-
-    if _TSPULSE_MODEL is None:
-        import torch
-        from tsfm_public.models.tspulse.modeling_tspulse import (
-            TSPulseForReconstruction,
-            get_fft,
-        )
-
-        _TSPULSE_DEVICE = (
-            "cuda" if torch.cuda.is_available() else "cpu"
-        )
-
-        _TSPULSE_MODEL = TSPulseForReconstruction.from_pretrained(
-            "EnergyFM/energy-tspulse",
-            revision="512-comm",
-            num_input_channels=1,
-        ).to(_TSPULSE_DEVICE)
-
-        _TSPULSE_MODEL.eval()
-
-    return _TSPULSE_MODEL, _TSPULSE_DEVICE
-
-
-def tspulse_scores(s):
-    import torch
-
-    values = np.asarray(s["values"], dtype=np.float32)
-
-    if values.ndim != 1:
-        raise ValueError("Expected a 1-D hourly series.")
-
-    n = len(values)
-    result = np.full(n, np.nan, dtype=np.float32)
-
-    context_length = _TSPULSE_CONTEXT_LENGTH
-
-    if n < context_length:
-        return result
-
-    finite = np.isfinite(values)
-
-    if finite.sum() < 2:
-        return result
-
-    # Notebook normalization, adapted to ignore missing readings.
-    mu = values[finite].mean()
-    sd = values[finite].std()
-
-    if sd < 1e-8:
-        return result
-
-    xn = (values - mu) / sd
-
-    # Pad to a multiple of the context length.
-    pad = (-n) % context_length
-
-    if pad:
-        xn = np.concatenate([
-            xn,
-            np.zeros(pad, dtype=np.float32)
-        ])
-
-    model, device = _load_tspulse_model()
-
-    from tsfm_public.models.tspulse.modeling_tspulse import get_fft
-
-    model.eval()
-
-    for i in range(0, len(xn), context_length):
-        end = min(i + context_length, n)
-
-        # Do not score windows containing missing observations.
-        if not finite[i:end].all():
-            continue
-
-        window = xn[i:i + context_length]
-
-        t = torch.tensor(
-            window, device=device
-        ).view(1, context_length, 1)
-
-        mask = torch.ones_like(t, dtype=torch.bool)
-
-        with torch.no_grad():
-            out = model(
-                past_values=t,
-                past_observed_mask=mask
-            )
-
-        # Time-domain reconstruction error.
-        rec = out.reconstruction_outputs.view(-1).cpu().numpy()
-        se_time = ((rec - window) ** 2).max()
-
-        # Frequency-domain reconstruction error.
-        fft_true, *_ = get_fft(t)
-        fft_rec = out.reconstruction_outputs
-
-        se_freq = ((fft_rec - fft_true) ** 2).max().item()
-
-        score = se_time + 0.5 * se_freq
-
-        # Expand window score to hourly scores.
-        result[i:end] = score
-
-    return result
