@@ -162,3 +162,116 @@ def tspulse_scores(s):
     score[:WARMUP] = np.nan
     score[~np.isfinite(v)] = np.nan
     return score
+
+_TSPULSE_MODEL = None
+_TSPULSE_DEVICE = None
+_TSPULSE_CONTEXT_LENGTH = 512
+
+
+def _load_tspulse_model():
+    global _TSPULSE_MODEL, _TSPULSE_DEVICE
+
+    if _TSPULSE_MODEL is None:
+        import torch
+        from tsfm_public.models.tspulse.modeling_tspulse import (
+            TSPulseForReconstruction,
+            get_fft,
+        )
+
+        _TSPULSE_DEVICE = (
+            "cuda" if torch.cuda.is_available() else "cpu"
+        )
+
+        _TSPULSE_MODEL = TSPulseForReconstruction.from_pretrained(
+            "EnergyFM/energy-tspulse",
+            revision="512-comm",
+            num_input_channels=1,
+        ).to(_TSPULSE_DEVICE)
+
+        _TSPULSE_MODEL.eval()
+
+    return _TSPULSE_MODEL, _TSPULSE_DEVICE
+
+
+def tspulse_scores(s):
+    import torch
+
+    values = np.asarray(s["values"], dtype=np.float32)
+
+    if values.ndim != 1:
+        raise ValueError("Expected a 1-D hourly series.")
+
+    n = len(values)
+    result = np.full(n, np.nan, dtype=np.float32)
+
+    context_length = _TSPULSE_CONTEXT_LENGTH
+
+    if n < context_length:
+        return result
+
+    finite = np.isfinite(values)
+
+    if finite.sum() < 2:
+        return result
+
+    # Notebook normalization, adapted to ignore missing readings.
+    mu = values[finite].mean()
+    sd = values[finite].std()
+
+    if sd < 1e-8:
+        return result
+
+    xn = (values - mu) / sd
+
+    # Pad to a multiple of the context length.
+    pad = (-n) % context_length
+
+    if pad:
+        xn = np.concatenate([
+            xn,
+            np.zeros(pad, dtype=np.float32)
+        ])
+
+    model, device = _load_tspulse_model()
+
+    from tsfm_public.models.tspulse.modeling_tspulse import get_fft
+
+    model.eval()
+
+    for i in range(0, len(xn), context_length):
+        end = min(i + context_length, n)
+
+        # Do not score windows containing missing observations.
+        if not finite[i:end].all():
+            continue
+
+        window = xn[i:i + context_length]
+
+        t = torch.tensor(
+            window, device=device
+        ).view(1, context_length, 1)
+
+        mask = torch.ones_like(t, dtype=torch.bool)
+
+        with torch.no_grad():
+            out = model(
+                past_values=t,
+                past_observed_mask=mask
+            )
+
+        # Time-domain reconstruction error.
+        rec = out.reconstruction_outputs.view(-1).cpu().numpy()
+        se_time = ((rec - window) ** 2).max()
+
+        # Frequency-domain reconstruction error.
+        fft_true, *_ = get_fft(t)
+        fft_rec = out.reconstruction_outputs
+
+        se_freq = ((fft_rec - fft_true) ** 2).max().item()
+
+        score = se_time + 0.5 * se_freq
+
+        # Expand window score to hourly scores.
+        result[i:end] = score
+
+    return result
