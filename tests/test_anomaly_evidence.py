@@ -41,3 +41,14 @@ def test_nearby_flags_merge_into_one_event():
     flag = np.zeros(50, dtype=bool)
     flag[[5, 6, 8, 30]] = True
     assert merge_events(flag, max_gap=3) == [(5, 8), (30, 30)]
+def test_block_level_detector_cannot_create_events():
+    s = make_series()
+    z = np.zeros(len(s['values']), dtype=bool)
+    block = z.copy()
+    block[1000:1512] = True
+    assert build_events(s, {'zscore': z, 'tspulse': block}, event_methods=['zscore']) == []
+    spike = z.copy()
+    spike[1100:1103] = True
+    ev = build_events(s, {'zscore': spike, 'tspulse': block}, event_methods=['zscore'])
+    assert len(ev) == 1
+    assert 'tspulse' in ev[0]['detectors_fired']

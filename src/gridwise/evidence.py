@@ -71,13 +71,14 @@ def severity(n_agree):
     return 'low'
 
 
-def build_events(s, flags_by_method, max_gap=3):
+def build_events(s, flags_by_method, max_gap=3, event_methods=None):
     """flags_by_method: method name -> boolean array, True where that detector flagged the hour."""
     names = list(flags_by_method)
     stack = np.vstack([np.asarray(flags_by_method[m], dtype=bool) for m in names])
+    use = [k for k, m in enumerate(names) if event_methods is None or m in event_methods]
     med, _ = seasonal_baseline(s['values'])
     events = []
-    for a, b in merge_events(stack.any(axis=0), max_gap):
+    for a, b in merge_events(stack[use].any(axis=0), max_gap):
         sl = slice(a, b + 1)
         obs, exp = s['values'][sl], med[sl]
         kind, ratio = classify(obs, exp, s['hour'][sl], s['dow'][sl])
