@@ -100,3 +100,44 @@ metrics['anomaly'] = {
 }
 json.dump(metrics, open(path, 'w'), indent=2)
 print('saved metrics.json')
+# ---- Supplementary: window-level evaluation (512-hour blocks, as in the EnergyFM notebook) ----
+BLOCK = 512
+
+
+def block_table(ids, name):
+    scores_b, labels_b = [], []
+    for bid in ids:
+        m = valid[bid]
+        sc = scores[name][bid]
+        lab = series[bid]['label']
+        for i in range(0, len(m), BLOCK):
+            mm = m[i:i + BLOCK]
+            if mm.any():
+                scores_b.append(float(sc[i:i + BLOCK][mm].max()))
+                labels_b.append(int(lab[i:i + BLOCK][mm].any()))
+    return np.array(scores_b), np.array(labels_b)
+
+
+block_out = {}
+for name in methods:
+    x_tr, y_tr = block_table(train_ids, name)
+    th_b = best_threshold(x_tr, y_tr)
+    x_te, y_te = block_table(test_ids, name)
+    flags_b = x_te > th_b
+    block_out[name] = {
+        'threshold': float(th_b),
+        'precision': float(precision_score(y_te, flags_b, zero_division=0)),
+        'recall': float(recall_score(y_te, flags_b, zero_division=0)),
+        'f1': float(f1_score(y_te, flags_b, zero_division=0)),
+        'auprc': float(average_precision_score(y_te, x_te)),
+    }
+    print('blocks', name, {k: round(v, 3) for k, v in block_out[name].items()})
+print('test blocks:', len(y_te), '| anomalous blocks:', int(y_te.sum()), '| train blocks:', len(y_tr))
+metrics = json.load(open(path))
+metrics['anomaly_blocks'] = {
+    'block_hours': BLOCK, 'n_test_blocks': int(len(y_te)), 'n_anomalous_test_blocks': int(y_te.sum()),
+    'note': 'Supplementary. A block is anomalous if any scored hour in it is labelled anomalous. Block score is the highest score among scored hours. Thresholds chosen on train buildings only.',
+    'methods': block_out,
+}
+json.dump(metrics, open(path, 'w'), indent=2)
+print('saved block metrics')
