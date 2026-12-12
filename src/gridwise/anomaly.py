@@ -113,25 +113,34 @@ def _get_tspulse():
     return _TSPULSE['model'], _TSPULSE['torch'], _TSPULSE['device']
 
 
+TSPULSE_SEEDS = (0, 1, 2, 3, 4)
+
+
 def _tspulse_window_scores(xn, fft_weight=TSPULSE_FFT_WEIGHT):
-    # Same recipe as the EnergyFM zero-shot notebook: one score per 512-hour window.
+    # EnergyFM notebook recipe, one score per 512-hour window.
+    # TSPulse applies random masking at inference, so one pass is noisy and not repeatable.
+    # We average a fixed set of seeds. The seed is reset on every call, so the result for
+    # a series never depends on what was scored before it.
     from tsfm_public.models.tspulse.modeling_tspulse import get_fft
     model, torch, device = _get_tspulse()
-    scores = []
-    for i in range(0, len(xn), TSPULSE_CONTEXT):
-        window = xn[i:i + TSPULSE_CONTEXT]
-        t = torch.tensor(window, device=device).view(1, TSPULSE_CONTEXT, 1)
-        mask = torch.ones_like(t, dtype=torch.bool)
-        with torch.no_grad():
-            out = model(past_values=t, past_observed_mask=mask)
-        rec = out.reconstruction_outputs.view(-1).cpu().numpy()
-        se_time = ((rec - window) ** 2).max()
-        fft_true, *_ = get_fft(t)
-        fft_rec = out.reconstruction_outputs
-        se_freq = ((fft_rec - fft_true) ** 2).max().item()
-        scores.append(se_time + fft_weight * se_freq)
-    return np.array(scores, dtype=np.float32)
-
+    runs = []
+    for seed in TSPULSE_SEEDS:
+        torch.manual_seed(seed)
+        scores = []
+        for i in range(0, len(xn), TSPULSE_CONTEXT):
+            window = xn[i:i + TSPULSE_CONTEXT]
+            t = torch.tensor(window, device=device).view(1, TSPULSE_CONTEXT, 1)
+            mask = torch.ones_like(t, dtype=torch.bool)
+            with torch.no_grad():
+                out = model(past_values=t, past_observed_mask=mask)
+            rec = out.reconstruction_outputs.view(-1).cpu().numpy()
+            se_time = ((rec - window) ** 2).max()
+            fft_true, *_ = get_fft(t)
+            fft_rec = out.reconstruction_outputs
+            se_freq = ((fft_rec - fft_true) ** 2).max().item()
+            scores.append(se_time + fft_weight * se_freq)
+        runs.append(scores)
+    return np.mean(np.array(runs, dtype=np.float32), axis=0)
 
 def tspulse_scores(s):
     # Notebook recipe: fill missing readings with the building median, z-normalise,

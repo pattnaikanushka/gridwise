@@ -22,3 +22,11 @@ def test_unobserved_hours_get_no_score():
     assert np.isnan(score[:WARMUP]).all()
     assert np.isnan(score[700:710]).all()
     assert np.isfinite(score[WARMUP:700]).all()
+def test_tspulse_scores_are_repeatable():
+    pytest.importorskip('tsfm_public')
+    s = make(1200)
+    a = tspulse_scores(s)
+    b = tspulse_scores(s)
+    both = np.isfinite(a) & np.isfinite(b)
+    assert both.sum() > 0
+    assert np.array_equal(a[both], b[both])
