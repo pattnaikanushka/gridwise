@@ -1,0 +1,26 @@
+{
+  "generated_utc": "2026-12-12T19:43:02+00:00",
+  "git_commit": "0a977ad",
+  "dataset": "LEAD 1.0 (check license and credit on the Method page)",
+  "models": [
+    "EnergyFM/energy-ttm",
+    "EnergyFM/energy-tspulse"
+  ],
+  "note": "Replay of held-out data. Not live.",
+  "showcase_buildings": [
+    "909",
+    "742",
+    "697",
+    "936",
+    "729",
+    "739",
+    "677",
+    "730",
+    "1311",
+    "1241",
+    "1001",
+    "318",
+    "492",
+    "1284"
+  ]
+}
