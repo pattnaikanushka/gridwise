@@ -262,7 +262,7 @@ export default function Method() {
             All rights remain with the dataset authors. The site shows short excerpts for demonstration only.
           </p>
           <p className='muted' style={{ marginTop: 12 }}>
-            Models: EnergyFM Energy-TTM and Energy-TSPulse (Apache-2.0 per their Hugging Face pages). Built with React, Vite, d3 and GSAP. Fonts: Space Grotesk and JetBrains Mono.
+            Models: EnergyFM Energy-TTM and Energy-TSPulse (Apache-2.0 per their Hugging Face pages). Built with React, Vite, Apache ECharts and GSAP. Fonts: Space Grotesk and JetBrains Mono.
           </p>
         </div>
       </Section>
