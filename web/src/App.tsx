@@ -29,7 +29,7 @@ export default function App() {
         <Route path='*' element={<Landing />} />
       </Routes>
       <footer className='site-footer'>
-        <p>Dataset: LEAD 1.0. Attribution is not required; license and redistribution terms remain unverified.</p>
+        <p>Dataset: LEAD 1.0 (Gulati and Arjunan, 2022). License and redistribution terms are unverified. All rights remain with the dataset authors. See the Method page.</p>
         <p>Replay of held-out data, not live</p>
       </footer>
     </>
