@@ -47,3 +47,5 @@
 results/anomaly_scores/
 .vscode/
 .vscode/
+.DS_Store
+.netlify/
