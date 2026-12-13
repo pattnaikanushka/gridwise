@@ -29,20 +29,22 @@ export default function Lab() {
       {scopes.map(([key, title]) => (
         <div className='frame' key={key} style={{ marginTop: 16 }}>
           <p className='label'>Forecasting: next 24 hours. {title}</p>
-          <table>
-            <thead><tr><th>Method</th><th>MAE median (IQR)</th><th>RMSE median</th><th>NRMSE median</th><th>Beats last-week baseline</th></tr></thead>
-            <tbody>
-              {Object.entries(m.forecast.results[key] ?? {}).map(([name, r]) => (
-                <tr key={name}>
-                  <td>{fnames[name] ?? name}</td>
-                  <td>{f2(r.mae_median)} ({f2(r.mae_q25)} to {f2(r.mae_q75)})</td>
-                  <td>{f2(r.rmse_median)}</td>
-                  <td>{r.nrmse_median.toFixed(3)}</td>
-                  <td>{name === 'naive168' ? 'baseline' : pct(r.win_rate_vs_naive168)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className='table-scroll' role='region' aria-label={`${title} forecasting metrics`} tabIndex={0}>
+            <table>
+              <thead><tr><th>Method</th><th>MAE median (IQR)</th><th>RMSE median</th><th>NRMSE median</th><th>Beats last-week baseline</th></tr></thead>
+              <tbody>
+                {Object.entries(m.forecast.results[key] ?? {}).map(([name, r]) => (
+                  <tr key={name}>
+                    <td>{fnames[name] ?? name}</td>
+                    <td>{f2(r.mae_median)} ({f2(r.mae_q25)} to {f2(r.mae_q75)})</td>
+                    <td>{f2(r.rmse_median)}</td>
+                    <td>{r.nrmse_median.toFixed(3)}</td>
+                    <td>{name === 'naive168' ? 'baseline' : pct(r.win_rate_vs_naive168)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ))}
 
@@ -51,20 +53,22 @@ export default function Lab() {
           Anomaly detection, hour by hour. {m.anomaly.n_scored_hours.toLocaleString()} scored hours, {pct(rate)} of them anomalous
           (a detector with no skill would score an AUPRC of about {rate.toFixed(3)}).
         </p>
-        <table>
-          <thead><tr><th>Method</th><th>Precision</th><th>Recall</th><th>F1</th><th>AUPRC</th><th>AUPRC vs no skill</th><th>Event recall</th><th>Hours flagged</th></tr></thead>
-          <tbody>
-            {Object.entries(m.anomaly.methods).map(([name, r]) => (
-              <tr key={name}>
-                <td>{anames[name] ?? name}</td>
-                <td>{f2(r.precision)}</td><td>{f2(r.recall)}</td><td>{f2(r.f1)}</td><td>{r.auprc.toFixed(3)}</td>
-                <td>{(r.auprc / rate).toFixed(1)}x</td>
-                <td>{r.event_recall === null ? '-' : pct(r.event_recall)}</td>
-                <td>{(r.flag_rate * 100).toFixed(1)}%</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className='table-scroll' role='region' aria-label='Hourly anomaly metrics' tabIndex={0}>
+          <table>
+            <thead><tr><th>Method</th><th>Precision</th><th>Recall</th><th>F1</th><th>AUPRC</th><th>AUPRC vs no skill</th><th>Event recall</th><th>Hours flagged</th></tr></thead>
+            <tbody>
+              {Object.entries(m.anomaly.methods).map(([name, r]) => (
+                <tr key={name}>
+                  <td>{anames[name] ?? name}</td>
+                  <td>{f2(r.precision)}</td><td>{f2(r.recall)}</td><td>{f2(r.f1)}</td><td>{r.auprc.toFixed(3)}</td>
+                  <td>{(r.auprc / rate).toFixed(1)}x</td>
+                  <td>{r.event_recall === null ? '-' : pct(r.event_recall)}</td>
+                  <td>{(r.flag_rate * 100).toFixed(1)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <p className='label' style={{ marginTop: 8 }}>Thresholds were chosen on train buildings only. Only real readings are scored.</p>
       </div>
 
@@ -76,18 +80,20 @@ export default function Lab() {
           {pct(share)} of blocks are anomalous, because a block counts as anomalous if any hour in it is. A detector that flagged every block would get
           precision {f2(share)}, recall 100% and F1 {f2(flagAllF1)}. Compare AUPRC with {f2(share)}, not F1 with zero.
         </p>
-        <table>
-          <thead><tr><th>Method</th><th>Precision</th><th>Recall</th><th>F1</th><th>AUPRC</th><th>AUPRC vs no skill</th></tr></thead>
-          <tbody>
-            {Object.entries(b.methods).map(([name, r]) => (
-              <tr key={name}>
-                <td>{anames[name] ?? name}</td>
-                <td>{f2(r.precision)}</td><td>{f2(r.recall)}</td><td>{f2(r.f1)}</td><td>{r.auprc.toFixed(3)}</td>
-                <td>{(r.auprc / share).toFixed(2)}x</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className='table-scroll' role='region' aria-label='Anomaly metrics by 512-hour block' tabIndex={0}>
+          <table>
+            <thead><tr><th>Method</th><th>Precision</th><th>Recall</th><th>F1</th><th>AUPRC</th><th>AUPRC vs no skill</th></tr></thead>
+            <tbody>
+              {Object.entries(b.methods).map(([name, r]) => (
+                <tr key={name}>
+                  <td>{anames[name] ?? name}</td>
+                  <td>{f2(r.precision)}</td><td>{f2(r.recall)}</td><td>{f2(r.f1)}</td><td>{r.auprc.toFixed(3)}</td>
+                  <td>{(r.auprc / share).toFixed(2)}x</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <p className='label' style={{ marginTop: 8 }}>{b.note}</p>
       </div>
 

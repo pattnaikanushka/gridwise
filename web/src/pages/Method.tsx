@@ -258,7 +258,7 @@ export default function Method() {
             LEAD annotates data from the ASHRAE Great Energy Predictor III competition; see Miller et al. (2020), Scientific Data 7:368.
           </p>
           <p style={{ marginTop: 12 }}>
-            The repository README states no license or citation requirement, and we found no license file. License, redistribution and attribution terms are unverified.
+            No license file was found in the repository. Attribution is not required, but license and redistribution terms remain unverified.
             All rights remain with the dataset authors. The site shows short excerpts for demonstration only.
           </p>
           <p className='muted' style={{ marginTop: 12 }}>
