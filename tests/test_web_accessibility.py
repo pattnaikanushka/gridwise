@@ -27,6 +27,8 @@ def test_mobile_layout_and_keyboard_focus_rules_exist():
 def test_app_footer_includes_dataset_and_replay_notice():
     app = (WEB_SRC / 'App.tsx').read_text()
     assert 'Dataset: LEAD 1.0' in app
+    assert 'terms are unverified' in app
+    assert 'Attribution is not required' not in app
     assert 'Replay of held-out data, not live' in app
 
 
@@ -51,5 +53,5 @@ def test_method_page_documents_models_splits_and_limitations():
     )
     missing = [p for p in required_phrases if p not in method]
     assert not missing, missing
-    stale_phrases = ('schema is still pending', 'Verification needed:', 'Project notes report')
+    stale_phrases = ('schema is still pending', 'Verification needed:', 'Project notes report', 'Attribution is not required')
     assert not [p for p in stale_phrases if p in method]
