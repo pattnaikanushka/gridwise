@@ -56,3 +56,21 @@ select { max-width: 100%; background: var(--surface); color: var(--text); border
   .site-footer { flex-direction: column; padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.sec { font-size: clamp(22px, 3vw, 34px); font-weight: 700; letter-spacing: -0.01em; margin: 4px 0 16px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
+.step { padding: 16px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface); }
+.step b { display: block; font-family: var(--mono); color: var(--teal); font-size: 12px; margin-bottom: 6px; }
+.step p { color: var(--muted); font-size: 13px; margin-top: 6px; }
+.tag.plain { color: var(--teal); }
+.muted { color: var(--muted); }
+dl.facts { display: grid; grid-template-columns: 104px 1fr; gap: 8px 12px; margin-top: 12px; font-size: 13px; }
+dl.facts dt { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); padding-top: 3px; }
+.bars { display: flex; gap: 4px; margin: 12px 0 8px; }
+.bars div { padding: 10px 12px; border: 1px solid var(--teal); font-family: var(--mono); font-size: 11px; color: var(--teal); }
+.bars div:last-child { min-width: 104px; }
+details { border-top: 1px solid var(--line); padding: 12px 0; }
+summary { cursor: pointer; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; }
+.navrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.navrow button { background: none; border: 1px solid var(--line); color: var(--text); padding: 6px 10px; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer; }
+.navrow button:hover { border-color: var(--teal); color: var(--teal); }

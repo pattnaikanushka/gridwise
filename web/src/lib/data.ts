@@ -19,9 +19,23 @@ export interface Forecast {
 interface ForecastStat { n_buildings: number; mae_median: number; mae_q25: number; mae_q75: number; rmse_median: number; nrmse_median: number; win_rate_vs_naive168: number }
 interface AnomalyStat { threshold: number; precision: number; recall: number; f1: number; auprc: number; event_recall: number | null; n_events: number; flag_rate: number }
 
+interface BlockStat { threshold: number; precision: number; recall: number; f1: number; auprc: number }
+
 export interface Metrics {
-  forecast: { n_test_buildings: number; n_train_buildings: number; results: Record<string, Record<string, ForecastStat>> }
-  anomaly: { n_test_buildings: number; test_anomaly_rate: number; methods: Record<string, AnomalyStat> }
+  forecast: {
+    n_test_buildings: number; n_train_buildings: number; n_test_buildings_in_split: number
+    windows_per_building: { min: number; median: number; max: number; total: number }
+    results: Record<string, Record<string, ForecastStat>>
+  }
+  anomaly: {
+    n_test_buildings: number; test_anomaly_rate: number
+    n_scored_hours: number; n_anomalous_scored_hours: number
+    methods: Record<string, AnomalyStat>
+  }
+  anomaly_blocks: {
+    block_hours: number; n_test_blocks: number; n_anomalous_test_blocks: number; note: string
+    methods: Record<string, BlockStat>
+  }
 }
 
 export async function loadJSON<T>(path: string): Promise<T> {
